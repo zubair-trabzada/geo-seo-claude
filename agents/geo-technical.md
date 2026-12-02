@@ -130,6 +130,10 @@ Assess Core Web Vitals risk from HTML source analysis. Note: This is a static an
 - Web fonts loaded without `font-display: swap` or `font-display: optional`
 - No preload hints for critical resources (`<link rel="preload">`)
 - Large above-the-fold images without width/height attributes or explicit sizing
+- Images not served in a modern format (WebP/AVIF). Check with
+  `python3 ~/.claude/skills/geo/scripts/fetch_page.py <url> images`, not from URL extensions or WebFetch:
+  servers that negotiate formats return AVIF/WebP from `.jpg`/`.png` URLs only when the request sends
+  `Accept: image/avif,image/webp,...`. Use `served_format` per image and `serves_modern_formats` overall.
 
 **Interaction to Next Paint (INP) Risk Indicators:**
 NOTE: INP replaced FID (First Input Delay) as a Core Web Vital in March 2024.
