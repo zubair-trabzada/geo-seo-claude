@@ -330,7 +330,13 @@ Even Googlebot, which does execute JavaScript, deprioritizes JS-rendered content
 - Check for unused CSS/JS (can represent 50%+ of downloaded bytes on many sites)
 
 ### 8.3 Image Optimization
-- Check image formats: WebP or AVIF preferred over JPEG/PNG
+- Check image formats: WebP or AVIF preferred over JPEG/PNG. Many servers negotiate the format
+  (WordPress Converter for Media, CDNs, image optimizers): the same `.jpg`/`.png` URL returns AVIF or
+  WebP only when the request sends a browser `Accept` header. Never judge the format from the URL
+  extension or from a fetch without that header. Run
+  `python3 ~/.claude/skills/geo/scripts/fetch_page.py <url> images`, which requests each image with
+  `Accept: image/avif,image/webp,...` and reads the served format from the response bytes and
+  `Content-Type`. Report "no WebP or AVIF" only if `serves_modern_formats` is `false`.
 - Check for oversized images (images larger than display size)
 - Check for lazy loading: images below fold should have `loading="lazy"`
 - Check for explicit dimensions (width/height attributes prevent CLS)

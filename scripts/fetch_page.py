@@ -32,6 +32,208 @@ DEFAULT_HEADERS = {
     "Accept-Encoding": "gzip, deflate",
 }
 
+# What a current browser sends for <img> requests. Servers that negotiate the
+# image format (WordPress "Converter for Media", Cloudflare Polish, Next.js
+# image optimizer, many CDNs) only return AVIF/WebP when the request says it
+# accepts them; without this header they fall back to the original JPEG/PNG.
+IMAGE_ACCEPT = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+
+IMAGE_HEADERS = {
+    **DEFAULT_HEADERS,
+    "Accept": IMAGE_ACCEPT,
+}
+
+MODERN_IMAGE_FORMATS = {"avif", "webp", "jxl"}
+
+_CONTENT_TYPE_FORMATS = {
+    "image/avif": "avif",
+    "image/webp": "webp",
+    "image/jxl": "jxl",
+    "image/jpeg": "jpeg",
+    "image/jpg": "jpeg",
+    "image/pjpeg": "jpeg",
+    "image/png": "png",
+    "image/apng": "png",
+    "image/gif": "gif",
+    "image/svg+xml": "svg",
+    "image/heic": "heic",
+    "image/heif": "heic",
+    "image/bmp": "bmp",
+    "image/x-icon": "ico",
+    "image/vnd.microsoft.icon": "ico",
+}
+
+_EXTENSION_FORMATS = {
+    "avif": "avif", "webp": "webp", "jxl": "jxl",
+    "jpg": "jpeg", "jpeg": "jpeg", "jpe": "jpeg",
+    "png": "png", "apng": "png", "gif": "gif", "svg": "svg",
+    "heic": "heic", "heif": "heic", "bmp": "bmp", "ico": "ico",
+}
+
+
+def detect_image_format(data: bytes, content_type: str = "") -> str | None:
+    """Identify an image format from its leading bytes, else its Content-Type.
+
+    The URL extension is deliberately not used: servers that negotiate formats
+    serve AVIF or WebP bytes from URLs ending in .jpg or .png.
+    """
+    head = data[:64] if data else b""
+    if head.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    if head[4:8] == b"ftyp":
+        # ISO-BMFF: major brand at 8..12, compatible brands follow.
+        box_size = int.from_bytes(head[0:4], "big")
+        brands = [head[i:i + 4] for i in range(8, min(box_size, len(head)), 4)]
+        if b"avif" in brands or b"avis" in brands:
+            return "avif"
+        if any(b in brands for b in (b"heic", b"heix", b"hevc", b"heim", b"heis")):
+            return "heic"
+    if head.startswith(b"\xff\x0a") or head.startswith(b"\x00\x00\x00\x0cJXL \r\n\x87\n"):
+        return "jxl"
+    if head.startswith(b"\x00\x00\x01\x00"):
+        return "ico"
+    if head.startswith(b"BM"):
+        return "bmp"
+    stripped = head.lstrip().lower()
+    if stripped.startswith(b"<svg") or (stripped.startswith(b"<?xml") and b"<svg" in data[:1024].lower()):
+        return "svg"
+
+    mime = (content_type or "").split(";", 1)[0].strip().lower()
+    return _CONTENT_TYPE_FORMATS.get(mime)
+
+
+def _extension_format(url: str) -> str | None:
+    path = urlparse(url).path
+    ext = path.rsplit(".", 1)[-1].lower() if "." in path.rsplit("/", 1)[-1] else ""
+    return _EXTENSION_FORMATS.get(ext)
+
+
+def check_image_format(image_url: str, timeout: int = 15) -> dict:
+    """Fetch one image the way a browser would and report the format served.
+
+    Only the first bytes are read; the rest of the body is not downloaded.
+    """
+    result = {
+        "url": image_url,
+        "status_code": None,
+        "content_type": None,
+        "vary": None,
+        "url_extension_format": _extension_format(image_url),
+        "served_format": None,
+        "modern_format": False,
+        "negotiated": False,
+        "error": None,
+    }
+    try:
+        response = requests.get(
+            image_url,
+            headers=IMAGE_HEADERS,
+            timeout=timeout,
+            allow_redirects=True,
+            stream=True,
+        )
+        try:
+            result["status_code"] = response.status_code
+            result["content_type"] = response.headers.get("Content-Type")
+            result["vary"] = response.headers.get("Vary")
+            head = b""
+            if response.status_code == 200:
+                for chunk in response.iter_content(chunk_size=64):
+                    head += chunk
+                    if len(head) >= 64:
+                        break
+        finally:
+            response.close()
+    except Exception as e:
+        result["error"] = f"Error fetching image: {str(e)}"
+        return result
+
+    if result["status_code"] != 200:
+        result["error"] = f"Unexpected status code: {result['status_code']}"
+        return result
+
+    fmt = detect_image_format(head, result["content_type"] or "")
+    result["served_format"] = fmt
+    result["modern_format"] = fmt in MODERN_IMAGE_FORMATS
+    ext_fmt = result["url_extension_format"]
+    result["negotiated"] = bool(fmt and ext_fmt and fmt != ext_fmt)
+    return result
+
+
+def collect_image_urls(html: str, base_url: str) -> list:
+    """Absolute URLs of <img src> and <picture><source srcset> candidates."""
+    soup = BeautifulSoup(html, "lxml")
+    urls = []
+
+    def add(raw):
+        raw = (raw or "").strip()
+        if not raw or raw.startswith("data:"):
+            return
+        absolute = urljoin(base_url, raw)
+        if urlparse(absolute).scheme in ("http", "https") and absolute not in urls:
+            urls.append(absolute)
+
+    for img in soup.find_all("img"):
+        add(img.get("src"))
+    for source in soup.find_all("source"):
+        srcset = source.get("srcset", "")
+        if srcset and source.find_parent("picture") is not None:
+            add(srcset.split(",")[0].strip().split(" ")[0])
+    return urls
+
+
+def check_page_images(url: str, max_images: int = 20, timeout: int = 15) -> dict:
+    """Report the formats a page's images are actually served in.
+
+    Each image is requested with a browser-like ``Accept`` header so servers
+    that negotiate AVIF/WebP return them, and the format is read from the
+    response bytes rather than the URL extension.
+    """
+    result = {
+        "url": url,
+        "accept_header": IMAGE_ACCEPT,
+        "images_found": 0,
+        "images_checked": 0,
+        "formats": {},
+        "modern_format_count": 0,
+        "serves_modern_formats": False,
+        "images": [],
+        "errors": [],
+    }
+
+    if urlparse(url).scheme not in ("http", "https"):
+        result["errors"].append("Only http and https URLs are supported.")
+        return result
+
+    try:
+        response = requests.get(url, headers=DEFAULT_HEADERS, timeout=timeout)
+        image_urls = collect_image_urls(response.text, response.url or url)
+    except Exception as e:
+        result["errors"].append(f"Error fetching page: {str(e)}")
+        return result
+
+    result["images_found"] = len(image_urls)
+    for image_url in image_urls[:max_images]:
+        info = check_image_format(image_url, timeout=timeout)
+        result["images"].append(info)
+        if info["error"]:
+            result["errors"].append(f"{image_url}: {info['error']}")
+            continue
+        result["images_checked"] += 1
+        fmt = info["served_format"] or "unknown"
+        result["formats"][fmt] = result["formats"].get(fmt, 0) + 1
+        if info["modern_format"]:
+            result["modern_format_count"] += 1
+
+    result["serves_modern_formats"] = result["modern_format_count"] > 0
+    return result
+
 
 def fetch_page(url: str, timeout: int = 30) -> dict:
     """Fetch a page and return structured analysis data."""
@@ -474,7 +676,7 @@ def crawl_sitemap(url: str, max_pages: int = 50, timeout: int = 15) -> list:
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: python fetch_page.py <url> [mode]")
-        print("Modes: page (default), robots, llms, sitemap, blocks, full")
+        print("Modes: page (default), robots, llms, sitemap, blocks, images, full")
         sys.exit(1)
 
     target_url = sys.argv[1]
@@ -492,6 +694,8 @@ if __name__ == "__main__":
     elif mode == "blocks":
         response = requests.get(target_url, headers=DEFAULT_HEADERS, timeout=30)
         data = extract_content_blocks(response.text)
+    elif mode == "images":
+        data = check_page_images(target_url)
     elif mode == "full":
         data = {
             "page": fetch_page(target_url),
