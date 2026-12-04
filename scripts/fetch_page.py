@@ -411,9 +411,53 @@ def extract_content_blocks(html: str) -> list:
     return blocks
 
 
+MAX_SITEMAP_REDIRECTS = 5
+
+
+def _site_host(host: str) -> str:
+    """Lowercase host without a leading "www." (example.com for www.example.com)."""
+    host = (host or "").lower().rstrip(".")
+    return host.removeprefix("www.")
+
+
+def _is_same_site(candidate_url: str, site_host: str) -> bool:
+    """True if candidate_url is http(s) on the audited host or one of its subdomains."""
+    parsed = urlparse(candidate_url)
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = _site_host(parsed.hostname or "")
+    return bool(host) and (host == site_host or host.endswith("." + site_host))
+
+
+def _get_same_site(url: str, site_host: str, timeout: int):
+    """GET a URL, following redirects only while every hop stays on the audited site.
+
+    Sitemap locations come from the audited site, so without this check a
+    sitemap index (or a redirect) could point the crawler at localhost, LAN
+    hosts or cloud metadata endpoints. Returns None when a hop leaves the site.
+    """
+    for _ in range(MAX_SITEMAP_REDIRECTS + 1):
+        if not _is_same_site(url, site_host):
+            return None
+        response = requests.get(
+            url, headers=DEFAULT_HEADERS, timeout=timeout, allow_redirects=False
+        )
+        location = response.headers.get("Location")
+        if response.status_code in (301, 302, 303, 307, 308) and location:
+            url = urljoin(url, location)
+            continue
+        return response
+    return None
+
+
 def crawl_sitemap(url: str, max_pages: int = 50, timeout: int = 15) -> list:
-    """Crawl sitemap.xml to discover pages."""
+    """Crawl sitemap.xml to discover pages.
+
+    Only sitemaps on the audited host (or its subdomains) are fetched, including
+    child sitemaps listed in a sitemap index and every redirect hop.
+    """
     parsed = urlparse(url)
+    site_host = _site_host(parsed.hostname or "")
     sitemap_urls = [
         f"{parsed.scheme}://{parsed.netloc}/sitemap.xml",
         f"{parsed.scheme}://{parsed.netloc}/sitemap_index.xml",
@@ -424,10 +468,8 @@ def crawl_sitemap(url: str, max_pages: int = 50, timeout: int = 15) -> list:
 
     for sitemap_url in sitemap_urls:
         try:
-            response = requests.get(
-                sitemap_url, headers=DEFAULT_HEADERS, timeout=timeout
-            )
-            if response.status_code == 200:
+            response = _get_same_site(sitemap_url, site_host, timeout)
+            if response is not None and response.status_code == 200:
                 soup = BeautifulSoup(response.text, "lxml")
 
                 # Check for sitemap index
@@ -436,12 +478,10 @@ def crawl_sitemap(url: str, max_pages: int = 50, timeout: int = 15) -> list:
                     if loc:
                         # Fetch child sitemap
                         try:
-                            child_resp = requests.get(
-                                loc.text.strip(),
-                                headers=DEFAULT_HEADERS,
-                                timeout=timeout,
+                            child_resp = _get_same_site(
+                                loc.text.strip(), site_host, timeout
                             )
-                            if child_resp.status_code == 200:
+                            if child_resp is not None and child_resp.status_code == 200:
                                 child_soup = BeautifulSoup(child_resp.text, "lxml")
                                 for url_tag in child_soup.find_all("url"):
                                     loc_tag = url_tag.find("loc")
