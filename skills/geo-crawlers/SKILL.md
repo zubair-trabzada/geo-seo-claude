@@ -32,9 +32,9 @@ These crawlers power the AI search products where users actively look for answer
 - **Operator:** OpenAI
 - **User-Agent:** `GPTBot`
 - **Full User-Agent String:** `Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)`
-- **Purpose:** Fetches content for ChatGPT's web browsing, plugins, and search features. Content accessed by GPTBot may be used to improve OpenAI models.
-- **Impact of Blocking:** Content will NOT appear in ChatGPT Search results or be accessible when users ask ChatGPT to browse the web. This is the highest-impact AI crawler to allow.
-- **Recommendation:** **ALLOW** -- ChatGPT has 300M+ weekly active users as of 2025. Blocking GPTBot removes your content from one of the largest AI search surfaces.
+- **Purpose:** Crawls content that may be used to train OpenAI's foundation models. It does not decide whether a site appears in ChatGPT search; OAI-SearchBot does.
+- **Impact of Blocking:** Signals that content should not be used for training. ChatGPT search is unaffected as long as OAI-SearchBot is allowed ([OpenAI docs](https://developers.openai.com/api/docs/bots)).
+- **Recommendation:** **ALLOW** for sites that want to be represented in future models. Blocking it is a legitimate training opt-out, so do not report it as lost ChatGPT search visibility.
 
 #### OAI-SearchBot
 - **Operator:** OpenAI
@@ -151,8 +151,8 @@ These crawlers are primarily used for AI model training rather than live search 
 
 | Crawler | Tier | Recommendation | Reason |
 |---|---|---|---|
-| GPTBot | 1 | **ALLOW** | Powers ChatGPT Search (300M+ users) |
-| OAI-SearchBot | 1 | **ALLOW** | Search-only, no training use |
+| GPTBot | 1 | **ALLOW** | Model training; separate from ChatGPT search |
+| OAI-SearchBot | 1 | **ALLOW** | Controls inclusion in ChatGPT search answers |
 | ChatGPT-User | 1 | **ALLOW** | User-initiated browsing |
 | ClaudeBot | 1 | **ALLOW** | Claude web search and analysis |
 | PerplexityBot | 1 | **ALLOW** | Best referral traffic AI search |
