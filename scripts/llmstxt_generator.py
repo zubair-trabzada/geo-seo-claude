@@ -176,7 +176,7 @@ def generate_llmstxt(url: str, max_pages: int = 30) -> dict:
             continue
         if href in seen_urls:
             continue
-        if any(ext in href for ext in [".pdf", ".jpg", ".png", ".gif", ".css", ".js"]):
+        if parsed_href.path.endswith((".pdf", ".jpg", ".png", ".gif", ".css", ".js", ".json")):
             continue
         if "#" in href and href.split("#")[0] in seen_urls:
             continue
