@@ -32,3 +32,6 @@ class TestAssetLinks:
             "https://example.com",
             "/a.pdf", "/a.jpg", "/a.png", "/a.gif", "/a.css?v=3", "/a.js", "/a.json",
         ) == 0
+
+    def test_upper_case_asset_extensions_are_skipped(self):
+        assert _pages("https://example.com", "/Logo.PNG", "/Report.PDF") == 0
