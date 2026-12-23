@@ -262,11 +262,11 @@ def fetch_robots_txt(url: str, timeout: int = 15) -> dict:
             group_has_rules = False
 
             for line in lines:
-                line = line.strip()
+                line = line.split("#", 1)[0].strip()
                 if line.lower().startswith("user-agent:"):
                     if group_has_rules:
                         group, group_has_rules = [], False
-                    current_agent = line.split(":", 1)[1].strip()
+                    current_agent = line.split(":", 1)[1].strip().lower()
                     group.append(current_agent)
                     agent_rules.setdefault(current_agent, [])
                 elif line.lower().startswith(("disallow:", "allow:")) and current_agent:
@@ -284,30 +284,26 @@ def fetch_robots_txt(url: str, timeout: int = 15) -> dict:
 
             # Determine status for each AI crawler
             for crawler in ai_crawlers:
-                if crawler in agent_rules:
-                    rules = agent_rules[crawler]
-                    if any(
-                        r["directive"] == "Disallow" and r["path"] == "/"
-                        for r in rules
-                    ):
-                        result["ai_crawler_status"][crawler] = "BLOCKED"
-                    elif any(
-                        r["directive"] == "Disallow" and r["path"] for r in rules
-                    ):
-                        result["ai_crawler_status"][crawler] = "PARTIALLY_BLOCKED"
-                    else:
-                        result["ai_crawler_status"][crawler] = "ALLOWED"
-                elif "*" in agent_rules:
-                    wildcard_rules = agent_rules["*"]
-                    if any(
-                        r["directive"] == "Disallow" and r["path"] == "/"
-                        for r in wildcard_rules
-                    ):
-                        result["ai_crawler_status"][crawler] = "BLOCKED_BY_WILDCARD"
-                    else:
-                        result["ai_crawler_status"][crawler] = "ALLOWED_BY_DEFAULT"
-                else:
+                named = crawler.lower() in agent_rules
+                rules = agent_rules.get(crawler.lower() if named else "*")
+                if rules is None:
                     result["ai_crawler_status"][crawler] = "NOT_MENTIONED"
+                    continue
+
+                disallowed = {
+                    r["path"] for r in rules if r["directive"] == "Disallow" and r["path"]
+                }
+                # RFC 9309: when Allow and Disallow match equally, Allow wins.
+                if any(r["directive"] == "Allow" and r["path"] == "/" for r in rules):
+                    disallowed.discard("/")
+
+                if "/" in disallowed:
+                    status = "BLOCKED" if named else "BLOCKED_BY_WILDCARD"
+                elif not named:
+                    status = "ALLOWED_BY_DEFAULT"
+                else:
+                    status = "PARTIALLY_BLOCKED" if disallowed else "ALLOWED"
+                result["ai_crawler_status"][crawler] = status
 
         elif response.status_code == 404:
             result["errors"].append("No robots.txt found (404)")

@@ -44,3 +44,21 @@ class TestGroupedUserAgents:
             "User-agent: GPTBot\nDisallow: /a\n\nUser-agent: GPTBot\nDisallow: /\n"
         )
         assert status["GPTBot"] == "BLOCKED"
+
+
+class TestMatching:
+    def test_comments_are_ignored(self):
+        status = _status("User-agent: GPTBot # OpenAI\nDisallow: / # everything\n")
+        assert status["GPTBot"] == "BLOCKED"
+
+    def test_agent_names_are_case_insensitive(self):
+        status = _status("User-agent: claudebot\nDisallow: /\n")
+        assert status["ClaudeBot"] == "BLOCKED"
+
+    def test_allow_root_wins_over_disallow_root(self):
+        status = _status(
+            "User-agent: GPTBot\nDisallow: /\nAllow: /\n\n"
+            "User-agent: *\nAllow: /\nDisallow: /\n"
+        )
+        assert status["GPTBot"] == "ALLOWED"
+        assert status["ClaudeBot"] == "ALLOWED_BY_DEFAULT"
