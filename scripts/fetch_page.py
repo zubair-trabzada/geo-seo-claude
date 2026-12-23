@@ -256,23 +256,25 @@ def fetch_robots_txt(url: str, timeout: int = 15) -> dict:
             lines = response.text.split("\n")
             current_agent = None
             agent_rules = {}
+            # RFC 9309: consecutive User-agent lines form one group that shares
+            # the rules below them; only a rule line closes the list of agents.
+            group = []
+            group_has_rules = False
 
             for line in lines:
                 line = line.strip()
                 if line.lower().startswith("user-agent:"):
+                    if group_has_rules:
+                        group, group_has_rules = [], False
                     current_agent = line.split(":", 1)[1].strip()
-                    if current_agent not in agent_rules:
-                        agent_rules[current_agent] = []
-                elif line.lower().startswith("disallow:") and current_agent:
-                    path = line.split(":", 1)[1].strip()
-                    agent_rules[current_agent].append(
-                        {"directive": "Disallow", "path": path}
-                    )
-                elif line.lower().startswith("allow:") and current_agent:
-                    path = line.split(":", 1)[1].strip()
-                    agent_rules[current_agent].append(
-                        {"directive": "Allow", "path": path}
-                    )
+                    group.append(current_agent)
+                    agent_rules.setdefault(current_agent, [])
+                elif line.lower().startswith(("disallow:", "allow:")) and current_agent:
+                    directive, path = line.split(":", 1)
+                    rule = {"directive": directive.capitalize(), "path": path.strip()}
+                    group_has_rules = True
+                    for agent in group:
+                        agent_rules[agent].append(rule)
                 elif line.lower().startswith("sitemap:"):
                     sitemap_url = line.split(":", 1)[1].strip()
                     # Handle case where "Sitemap:" splits off the "http"
