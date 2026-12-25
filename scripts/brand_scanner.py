@@ -25,8 +25,11 @@ except ImportError:
     print("ERROR: Required packages not installed. Run: pip install -r requirements.txt")
     sys.exit(1)
 
+# Only used for the Wikipedia/Wikidata APIs. Wikimedia's User-Agent policy
+# requires a descriptive client name and answers a spoofed browser UA with
+# HTTP 429, which made every brand look like it had no Wikipedia page.
 DEFAULT_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+    "User-Agent": "GEO-SEO-Claude/1.0 (https://github.com/zubair-trabzada/geo-seo-claude)",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
 }
