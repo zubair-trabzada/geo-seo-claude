@@ -82,8 +82,10 @@ The citability sub-score is itself a weighted composite of four components (weig
 | Answer Block Quality | 30 | Definition patterns ("X is a…", "X refers to…"), answer appearing in the first 60 words, question-based heading, short clear sentences (5–25 words), attributed claims ("research shows…") |
 | Self-Containment | 25 | Word count in the 134–167 word optimal range (10 pts), 100–200 word range (7 pts), 80–250 word range (4 pts); pronoun density below 2% (8 pts); 3+ proper nouns (7 pts) |
 | Structural Readability | 20 | Average sentence length 10–20 words (8 pts); list-like transition words (4 pts); numbered items or step references (4 pts); paragraph breaks (4 pts) |
-| Statistical Density | 15 | Percentages (3 pts each, max 6); dollar amounts (3 pts each, max 5); numbers with unit context (2 pts each, max 4); year references (2 pts); named sources (2 pts) |
+| Statistical Density | 15 | Percentages (3 pts each, max 6); money amounts ($, €, £) (3 pts each, max 5); numbers with unit context (2 pts each, max 4); year references (2 pts); named sources (2 pts) |
 | Uniqueness Signals | 10 | Original-research language ("our study found…") (5 pts); case study or real-world example references (3 pts); specific tool/product mentions (2 pts) |
+
+The phrase patterns are language-dependent. The scorer reads the page's `<html lang>` (falling back to stopword counts) and uses the matching pattern set; English and Spanish are supported, and any other language falls back to English. Pass a language code as the second argument to override detection: `python3 scripts/citability_scorer.py <url> es`. To add a language, add a key to `PATTERNS` in the script.
 
 The passage score is the sum of all five dimensions (maximum 100). The page-level citability score is the average of the top five scoring blocks, or all blocks when fewer than five exist.
 

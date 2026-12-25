@@ -39,6 +39,7 @@ This measures whether content contains clear, quotable answer passages that AI s
 **What to look for:**
 
 - **Definition patterns:** "X is [definition]." / "X refers to [explanation]." / "X means [meaning]."
+  - Score the patterns of the page's own language, not their English wording. Spanish equivalents: "X es un/una [definición]." / "X se refiere a [explicación]." / "X significa [significado]." / "X consiste en [...]." / "Se define como [...]."
 - **Answer-first structure:** The answer appears in the first sentence, followed by supporting detail.
 - **Quantified answers:** "The average cost of X is $Y" rather than "Many factors affect the cost of X."
 - **Comparison answers:** "X differs from Y in three ways: [list]" rather than "X and Y are often confused."
@@ -132,6 +133,8 @@ This measures the presence of specific, verifiable data points that AI systems p
 - Dollar amounts: "The average cost is $4,500 per month"
 - Timeframes: "Implementation takes 6-8 weeks on average"
 - Named studies: "According to the 2025 HubSpot State of Marketing Report..."
+  - Spanish: "Según el [informe]...", "De acuerdo con [fuente]...", "Los datos de [fuente] muestran..."
+- Local number and currency formats count the same: "73 %", "4.500 €", "1,2 millones".
 - Specific counts: "The platform integrates with 340+ tools"
 - Comparison data: "40% faster than the industry average"
 

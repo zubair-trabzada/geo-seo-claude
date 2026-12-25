@@ -266,6 +266,8 @@ if entities:
 "
 ```
 
+**Non-English sites:** a brand may only have an article in its own language. If the site's `<html lang>` is not English, run the same checks against that edition first (e.g. `es.wikipedia.org` and `&language=es` for a Spanish site), then English. `scripts/brand_scanner.py <brand> <domain> <lang>` does this automatically.
+
 **Method 2 — Direct URL check (backup verification):**
 1. WebFetch: `https://en.wikipedia.org/wiki/[Brand_Name]` — check if the page loads (not a redirect to search)
 2. WebFetch: `https://en.wikipedia.org/wiki/[Founder_Name]` for founder article

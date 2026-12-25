@@ -158,6 +158,20 @@ Calculate an approximate Flesch score by sampling 3-5 representative paragraphs:
 
 Optimal readability depends on audience, but 50-70 is generally ideal for web content.
 
+**Non-English content:** the Flesch formula is calibrated for English syllable and sentence lengths and under-scores other languages (Spanish words average more syllables, so good Spanish prose scores "Difficult"). For Spanish use the Szigriszt-Pazos index instead:
+
+- Szigriszt-Pazos = 206.835 - (62.3 * avg_syllables_per_word) - avg_words_per_sentence
+
+| Score (INFLESZ scale) | Level |
+|---|---|
+| 80-100 | Very Easy |
+| 65-80 | Fairly Easy |
+| 55-65 | Normal |
+| 40-55 | Somewhat Difficult |
+| 0-40 | Very Difficult |
+
+For Spanish web content, 55-65 is the target range. For other languages, use that language's own adaptation or report readability qualitatively rather than applying the English formula.
+
 **Paragraph Length:**
 - Average paragraph length (in words)
 - Flag paragraphs over 150 words as "wall of text" concerns
