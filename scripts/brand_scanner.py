@@ -101,8 +101,12 @@ def check_reddit_presence(brand_name: str) -> dict:
     return result
 
 
-def check_wikipedia_presence(brand_name: str) -> dict:
-    """Check brand/entity presence on Wikipedia and Wikidata."""
+def check_wikipedia_presence(brand_name: str, lang: str = "en") -> dict:
+    """Check brand/entity presence on Wikipedia and Wikidata.
+
+    `lang` is the site's language code: that Wikipedia edition is checked
+    first, then English, since a brand may only have an article in its own language.
+    """
     result = {
         "platform": "Wikipedia",
         "correlation": "High",
@@ -110,30 +114,34 @@ def check_wikipedia_presence(brand_name: str) -> dict:
         "has_wikipedia_page": False,
         "has_wikidata_entry": False,
         "cited_in_articles": False,
-        "search_url": f"https://en.wikipedia.org/wiki/Special:Search?search={quote_plus(brand_name)}",
+        "search_url": f"https://{lang}.wikipedia.org/wiki/Special:Search?search={quote_plus(brand_name)}",
         "wikidata_url": f"https://www.wikidata.org/w/index.php?search={quote_plus(brand_name)}",
         "recommendations": [],
     }
 
     # Check Wikipedia API
-    try:
-        api_url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={quote_plus(brand_name)}&format=json"
-        response = requests.get(api_url, headers=DEFAULT_HEADERS, timeout=15)
-        if response.status_code == 200:
-            data = response.json()
-            search_results = data.get("query", {}).get("search", [])
-            if search_results:
-                # Check if top result is about the brand
-                top_title = search_results[0].get("title", "").lower()
-                if brand_name.lower() in top_title:
-                    result["has_wikipedia_page"] = True
-                result["wikipedia_search_results"] = len(search_results)
-    except Exception:
-        pass
+    for edition in dict.fromkeys([lang, "en"]):
+        try:
+            api_url = f"https://{edition}.wikipedia.org/w/api.php?action=query&list=search&srsearch={quote_plus(brand_name)}&format=json"
+            response = requests.get(api_url, headers=DEFAULT_HEADERS, timeout=15)
+            if response.status_code == 200:
+                data = response.json()
+                search_results = data.get("query", {}).get("search", [])
+                if search_results:
+                    # Check if top result is about the brand
+                    top_title = search_results[0].get("title", "").lower()
+                    if brand_name.lower() in top_title:
+                        result["has_wikipedia_page"] = True
+                        result["wikipedia_edition"] = edition
+                    result["wikipedia_search_results"] = len(search_results)
+        except Exception:
+            pass
+        if result["has_wikipedia_page"]:
+            break
 
     # Check Wikidata
     try:
-        wikidata_url = f"https://www.wikidata.org/w/api.php?action=wbsearchentities&search={quote_plus(brand_name)}&language=en&format=json"
+        wikidata_url = f"https://www.wikidata.org/w/api.php?action=wbsearchentities&search={quote_plus(brand_name)}&language={lang}&format=json"
         response = requests.get(wikidata_url, headers=DEFAULT_HEADERS, timeout=15)
         if response.status_code == 200:
             data = response.json()
@@ -230,7 +238,7 @@ def check_other_platforms(brand_name: str) -> dict:
     return result
 
 
-def generate_brand_report(brand_name: str, domain: str = None) -> dict:
+def generate_brand_report(brand_name: str, domain: str = None, lang: str = "en") -> dict:
     """Generate a comprehensive brand mention report."""
     report = {
         "brand_name": brand_name,
@@ -244,7 +252,7 @@ def generate_brand_report(brand_name: str, domain: str = None) -> dict:
     # Check all platforms
     report["platforms"]["youtube"] = check_youtube_presence(brand_name)
     report["platforms"]["reddit"] = check_reddit_presence(brand_name)
-    report["platforms"]["wikipedia"] = check_wikipedia_presence(brand_name)
+    report["platforms"]["wikipedia"] = check_wikipedia_presence(brand_name, lang)
     report["platforms"]["linkedin"] = check_linkedin_presence(brand_name)
     report["platforms"]["other"] = check_other_platforms(brand_name)
 
@@ -265,12 +273,15 @@ def generate_brand_report(brand_name: str, domain: str = None) -> dict:
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python brand_scanner.py <brand_name> [domain]")
+        print("Usage: python brand_scanner.py <brand_name> [domain] [lang]")
         print("Example: python brand_scanner.py 'Acme Corp' acmecorp.com")
+        print("lang: the site's language code (default: en), e.g. es to check es.wikipedia.org first")
         sys.exit(1)
 
     brand = sys.argv[1]
     domain = sys.argv[2] if len(sys.argv) > 2 else None
 
-    result = generate_brand_report(brand, domain)
+    lang = sys.argv[3] if len(sys.argv) > 3 else "en"
+
+    result = generate_brand_report(brand, domain, lang)
     print(json.dumps(result, indent=2, default=str))

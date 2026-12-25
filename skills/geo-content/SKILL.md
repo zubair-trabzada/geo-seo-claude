@@ -135,6 +135,7 @@ These are **floors, not targets**. More words does not mean better content. The 
 
 ### Readability Assessment
 - **Target Flesch Reading Ease**: 60-70 (8th-9th grade level)
+- **Spanish content**: Flesch is calibrated for English and under-scores Spanish. Use the Szigriszt-Pazos index (206.835 - 62.3 * syllables/words - words/sentences) and target 55-65 ("Normal" on the INFLESZ scale)
 - This is NOT a direct ranking factor but affects citability — AI platforms prefer content that is clear and unambiguous
 - Overly academic writing (score < 30) reduces citability for general queries
 - Overly simple writing (score > 80) may lack the depth needed for expertise signals
